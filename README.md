@@ -36,7 +36,7 @@ PDF files
 [Build grounded prompt]
    │
    ▼
-[Groq LLM – llama-3.1-8b-instant]
+[Groq LLM – openai/gpt-oss-20b]
    │
    ▼
 Answer + cited sources
@@ -68,7 +68,7 @@ FAISS `IndexFlatIP` with L2-normalised vectors gives exact cosine similarity sea
 
 ### LLM
 
-`llama-3.1-8b-instant` on Groq provides:
+`openai/gpt-oss-20b` on Groq (configurable via `GROQ_MODEL`) provides:
 - **Sub-second latency** thanks to Groq's LPU hardware.
 - **Free tier** sufficient for demos.
 - Instruction following good enough to respect the "answer only from context" prompt reliably.

@@ -8,9 +8,15 @@ Run locally:
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
+from dotenv import load_dotenv
 import streamlit as st
 from groq import Groq
+
+# Load environment variables (.env in app dir or current working dir)
+load_dotenv(Path(__file__).parent / ".env")
+load_dotenv()
 
 from rag import (
     RAGIndex,
@@ -49,9 +55,21 @@ if "indexed_file_names" not in st.session_state:
 # Groq client (key from env or Streamlit secrets)
 # ---------------------------------------------------------------------------
 
+def _get_api_key() -> str:
+    key = os.getenv("GROQ_API_KEY", "").strip()
+    if key:
+        return key
+    try:
+        if "GROQ_API_KEY" in st.secrets:
+            return st.secrets["GROQ_API_KEY"].strip()
+    except Exception:
+        pass
+    return ""
+
+
 @st.cache_resource
 def get_groq_client() -> Groq:
-    api_key = os.getenv("GROQ_API_KEY") or st.secrets.get("GROQ_API_KEY", "")
+    api_key = _get_api_key()
     if not api_key:
         st.error(
             "⚠️ GROQ_API_KEY is not set. "
@@ -115,13 +133,18 @@ def _generate_answer(query: str, sources: list[RetrievedChunk]) -> str:
     """Call Groq and return the assistant's answer."""
     client = get_groq_client()
     messages = build_prompt_messages(query, sources)
-    response = client.chat.completions.create(
-        model="llama-3.1-8b-instant",
-        messages=messages,
-        temperature=0.2,
-        max_tokens=1024,
-    )
-    return response.choices[0].message.content.strip()
+    model_name = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+    try:
+        response = client.chat.completions.create(
+            model=model_name,
+            messages=messages,
+            temperature=0.2,
+            max_tokens=1024,
+        )
+        return (response.choices[0].message.content or "").strip()
+    except Exception as exc:
+        st.error(f"⚠️ Failed to generate answer from Groq ({model_name}): {exc}")
+        return ""
 
 
 # ---------------------------------------------------------------------------
