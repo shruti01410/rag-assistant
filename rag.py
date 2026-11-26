@@ -12,7 +12,7 @@ from typing import Optional
 import faiss
 import numpy as np
 import pypdf
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from sentence_transformers import SentenceTransformer
 
 logger = logging.getLogger(__name__)
