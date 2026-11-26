@@ -1,0 +1,22 @@
+# Environment / secrets
+.env
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# FAISS artefacts (index is rebuilt at runtime)
+*.faiss
+*.index
+
+# OS
+.DS_Store
+Thumbs.db
