@@ -177,7 +177,7 @@ with st.sidebar:
         st.session_state.chat_history = []
         st.rerun()
 
-    st.caption("Powered by Groq · FAISS · `all-MiniLM-L6-v2`")
+    st.caption("Powered by Groq · NumPy · `all-MiniLM-L6-v2`")
 
 # ---------------------------------------------------------------------------
 # Main area – Chat

@@ -1,155 +1,83 @@
 # RAG Document Assistant
 
-A Streamlit web app that lets you upload PDF files and ask plain-English questions about them.
-Answers are grounded entirely in the uploaded documents and each response cites the source file, page, and chunk.
+Upload your PDFs and ask questions about them in plain English. The app answers **only from your documents** and shows exactly where each answer came from (file, page and chunk).
 
-## Live demo
+**Live app:** https://rag-assistant-q2uex34qv7paevxtzora8n.streamlit.app/
 
-> Deploy link goes here (Streamlit Cloud or Hugging Face Spaces)
+![RAG Document Assistant answering a question from an uploaded handbook, with sources](docs/screenshot.png)
 
----
-
-## RAG flow
+## How it works
 
 ```
-PDF files
-   │
-   ▼
-[Extract text per page]   ← pypdf
-   │
-   ▼
-[Recursive character chunking]  ← chunk_size=1000, overlap=200
-   │
-   ▼
-[Embed chunks]  ← all-MiniLM-L6-v2  (sentence-transformers)
-   │
-   ▼
-[In-memory index]  ← L2-normalised vectors, NumPy cosine similarity
-   │
-   ▼ (at query time)
-[Embed question]
-   │
-   ▼
-[Top-4 chunk retrieval]
-   │
-   ▼
-[Build grounded prompt]
-   │
-   ▼
-[Groq LLM – openai/gpt-oss-20b]
-   │
-   ▼
-Answer + cited sources
+PDF  →  extract text per page  →  split into chunks  →  embed each chunk
+                                                              │
+Question  →  embed question  →  find the 4 closest chunks  ◄──┘
+                                          │
+                       send chunks + question to the LLM  →  answer + sources
 ```
 
----
+1. **Read:** `pypdf` pulls the text out of every page.
+2. **Chunk:** the text is split into ~1,000-character pieces that overlap by 200 characters.
+3. **Embed:** each chunk becomes a vector using `all-MiniLM-L6-v2`, which runs locally for free.
+4. **Search:** your question is embedded the same way, and the 4 most similar chunks are found with cosine similarity in NumPy.
+5. **Answer:** those chunks go to a Groq LLM with one rule: answer only from this context. If the answer isn't there, it says so.
 
-## Design decisions
+## Why these choices
 
-### Chunk size and overlap
+| Choice | Why |
+|---|---|
+| **1,000-char chunks** | About one paragraph, enough to hold a full idea. It also fits the embedding model's 256-token limit (~4 characters per token). |
+| **200-char overlap** | A sentence cut at a chunk boundary still appears whole in one of the two chunks. |
+| **Recursive splitter** | Splits on paragraphs first, then lines, then spaces, so chunks follow the document's structure. |
+| **`all-MiniLM-L6-v2`** | Free, fast on a CPU, no API key, and strong quality for its size. |
+| **NumPy cosine search** | Exact results and plenty fast for a few thousand chunks. I started with FAISS, but its package wouldn't install on the cloud's Python version. NumPy gives the same results with one fewer native dependency. |
+| **Groq (`openai/gpt-oss-20b`)** | Very fast responses, a free tier, and it follows the "only use the context" rule well. You can change the model with `GROQ_MODEL`. |
 
-| Parameter | Value | Reasoning |
-|---|---|---|
-| `chunk_size` | 1000 characters | Roughly 150–200 words – enough to hold one complete idea (a paragraph or argument) while staying well within the 256-token sequence limit of `all-MiniLM-L6-v2`. Smaller chunks lose context; larger chunks dilute relevance scores. |
-| `chunk_overlap` | 200 characters | A 20% overlap means no sentence is cold-cut at a chunk boundary. Without it, a key sentence split between two chunks would be missed by retrieval. |
-| Splitter | `RecursiveCharacterTextSplitter` | Tries to split on `\n\n` → `\n` → space, so it respects paragraph and sentence structure before resorting to mid-word cuts. |
+## Run it locally
 
-### Embedding model
-
-`sentence-transformers/all-MiniLM-L6-v2` was chosen because:
-- **Free and local** – no API calls, no cost, no rate limits for embedding.
-- **Fast on CPU** – 22 M parameters, produces 384-dim vectors in milliseconds.
-- **Strong semantic quality** – top performer on MTEB for its size class.
-- **Fits the chunk budget** – 256-token max input aligns with the 1000-char chunk target (English averages ~4 chars/token → 250 tokens/chunk).
-
-### Vector store
-
-Retrieval uses NumPy cosine similarity: chunk embeddings are L2-normalised once at index time, so a single matrix–vector dot product with the normalised query gives exact cosine scores, and `np.argsort` picks the top 4. This is exact search with no approximate-nearest-neighbour error, and at the document scale this task targets (thousands of chunks) it takes milliseconds.
-
-An earlier version used FAISS (`IndexFlatIP`), which computes the same exact scores. It was replaced because `faiss-cpu` wheels were not available for the deployment Python version, and NumPy removes that native dependency without changing results.
-
-### LLM
-
-`openai/gpt-oss-20b` on Groq (configurable via `GROQ_MODEL`) provides:
-- **Sub-second latency** thanks to Groq's LPU hardware.
-- **Free tier** sufficient for demos.
-- Instruction following good enough to respect the "answer only from context" prompt reliably.
-
----
-
-## Project structure
-
-```
-rag-assistant/
-├── .streamlit/
-│   └── secrets.toml.example  # Template for Streamlit Cloud secrets
-├── app.py              # Streamlit UI (upload, chat, source expanders)
-├── rag.py              # RAG pipeline (extract, chunk, embed, index, retrieve, prompt)
-├── requirements.txt    # Dependencies
-├── runtime.txt         # Python version for Streamlit Cloud (3.12)
-├── .env.example        # Template – copy to .env and add your key
-├── .gitignore
-└── README.md
-```
-
----
-
-## Local setup
-
-**Prerequisites:** Python 3.10+ and a free [Groq API key](https://console.groq.com).
+You need Python 3.10+ and a free [Groq API key](https://console.groq.com/keys).
 
 ```bash
-# 1. Clone the repo
 git clone https://github.com/shruti01410/rag-assistant.git
 cd rag-assistant
 
-# 2. Create a virtual environment
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+.venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
 
-# 3. Install dependencies
 pip install -r requirements.txt
+copy .env.example .env            # macOS/Linux: cp .env.example .env
+# open .env and paste your GROQ_API_KEY
 
-# 4. Set your Groq key
-cp .env.example .env
-# edit .env and paste your GROQ_API_KEY
-
-# 5. Run
 streamlit run app.py
 ```
 
----
+**Deploying on Streamlit Cloud:** choose this repo with main file `app.py` and Python 3.12. Add `GROQ_API_KEY = "gsk_..."` under **Secrets**. Keys are never committed.
 
-## Deployment (Streamlit Cloud)
+## What it handles
 
-1. Push this folder to a public GitHub repository.
-2. Go to [share.streamlit.io](https://share.streamlit.io) → **New app**.
-3. Select your repo, branch `main`, and main file path `app.py`.
-4. Under **Advanced settings → Secrets**, add:
-   ```toml
-   GROQ_API_KEY = "gsk_..."
-   ```
-5. Click **Deploy**. Never put the key in code or commit it.
-
----
-
-## Edge-case handling
-
-| Scenario | Behaviour |
+| If you… | The app… |
 |---|---|
-| Password-protected PDF | Error: "is password-protected." |
-| Scanned / image-only PDF | Error: "appears to be a scanned or image-only PDF with no extractable text." |
-| Corrupt / non-PDF bytes | Error: "appears to be corrupted or is not a valid PDF." |
-| Non-PDF file extension | Error: "Unsupported file type. Only PDF files are accepted." |
-| Question not in documents | LLM replies: "I couldn't find this in the uploaded documents." |
-| Empty index (no files yet) | Chat input is disabled until at least one file is indexed. |
+| upload a password-protected PDF | says it's password-protected |
+| upload a scanned (image-only) PDF | says there's no text to read |
+| upload a broken or non-PDF file | says the file isn't a valid PDF |
+| ask something not in the documents | replies *"I couldn't find this in the uploaded documents."* |
+| haven't uploaded anything yet | keeps the chat box disabled |
 
----
+## Limitations
 
-## Known limitations
+- **No OCR:** scanned PDFs can't be read.
+- **Not saved:** the index lives in memory and is lost when the page refreshes.
+- **No follow-up memory:** each question is answered on its own.
+- **English works best,** because that's what the embedding model is trained for.
+- **Free-tier limits:** Groq's free tier can rate-limit heavy use.
 
-- **No OCR.** Scanned PDFs (image-based) cannot be processed. A future version could integrate `pytesseract` or `pdf2image`.
-- **In-memory index.** The embedding index lives in Streamlit `session_state` and is lost on app restart or page refresh. Persistence would require writing the index to disk or a database.
-- **Free-tier rate limits.** Groq's free tier has request-per-minute limits; large documents or rapid querying may hit them.
-- **No multi-turn context.** Each question is answered independently. The LLM does not remember earlier turns in the conversation.
-- **Single-language.** The embedding model works best with English text. Other languages will produce degraded retrieval quality.
+## Tech stack
+
+Python · Streamlit · Groq API · sentence-transformers · LangChain Text Splitters · pypdf · NumPy
+
+```
+app.py            Streamlit UI (upload, chat, sources)
+rag.py            The RAG pipeline (extract, chunk, embed, search, prompt)
+requirements.txt  Dependencies
+.env.example      Template for your API key
+```
