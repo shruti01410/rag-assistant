@@ -78,6 +78,6 @@ Python · Streamlit · Groq API · sentence-transformers · LangChain Text Split
 ```
 app.py            Streamlit UI (upload, chat, sources)
 rag.py            The RAG pipeline (extract, chunk, embed, search, prompt)
-requirements.txt  Dependencies
+requirements.txt  Pinned dependencies
 .env.example      Template for your API key
 ```
